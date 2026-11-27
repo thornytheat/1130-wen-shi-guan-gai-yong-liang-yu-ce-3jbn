@@ -83,7 +83,15 @@ def run(capacity: int | None = None) -> dict:
     if overflow:
         raise RuntimeError("PUMP_LIMIT_EXCEEDED")
     for issue in quality_issues:
-        drafted.append(dict(zone=issue["zone"],pump="—",crop="—",amount_l=0,min_l=0,max_l=0,reason="根区探头不足"))
+        if not issue.get("blocking", True):
+            # 单支探头背离已在聚合时剔除并保留证据，棚区结论仍由相邻探头给出，不另开零配水行。
+            continue
+        code=str(issue.get("code") or issue["reason"])
+        if code == "ROOTZONE_JUMP" or issue["reason"] == "ROOTZONE_JUMP":
+            reason=soil.jump_order_reason()
+        else:
+            reason="根区探头不足"
+        drafted.append(dict(zone=issue["zone"],pump="—",crop="—",amount_l=0,min_l=0,max_l=0,reason=reason))
     timetable, unscheduled = quota.schedule(orders.records, drafted, config["pump_windows"], config["breakdowns"])
     coverage = quota.schedule_coverage(timetable, drafted)
     followups = valves.combine_deficits(drafted, coverage, diagnostic)
